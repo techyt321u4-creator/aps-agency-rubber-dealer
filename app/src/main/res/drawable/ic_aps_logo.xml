@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Dark Green Shield/Badge -->
+    <path
+        android:fillColor="#0D4A26"
+        android:pathData="M54,10 L88,24 L88,52 C88,74 73,90 54,98 C35,90 20,74 20,52 L20,24 Z" />
+    <!-- Inner Emerald Leaf Accent -->
+    <path
+        android:fillColor="#1B7A43"
+        android:pathData="M54,16 L82,28 L82,52 C82,70 69,84 54,91 C39,84 26,70 26,52 L26,28 Z" />
+    <!-- Stylized Rubber Leaf / Drop -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28 C66,38 71,51 67,64 C64,72 59,77 54,79 C49,77 44,72 41,64 C37,51 42,38 54,28 Z" />
+    <!-- Leaf Vein -->
+    <path
+        android:fillColor="#1B7A43"
+        android:pathData="M52.5,36 L55.5,36 L55.5,78 L52.5,78 Z" />
+    <path
+        android:fillColor="#1B7A43"
+        android:pathData="M54,50 L63,43 L64.5,45.2 L54,53.5 Z" />
+    <path
+        android:fillColor="#1B7A43"
+        android:pathData="M54,59 L45,52 L43.5,54.2 L54,62.5 Z" />
+</vector>

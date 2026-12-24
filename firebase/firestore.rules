@@ -1,0 +1,219 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: prices
+    // Document ID: {gradeId} (e.g., 'rss4', 'rss5', 'latex')
+    // Fields:
+    //   - grade: string (required, 1..50 chars) - Rubber grade display name
+    //   - pricePerKg: number (required, > 0, <= 1000000) - Price per kilogram
+    //   - unit: string (required, 1..20 chars) - Currency/unit label
+    //   - updatedAt: number (required, >= 0) - Epoch timestamp in milliseconds
+    //
+    // Collection: customers
+    // Document ID: {customerId}
+    // Fields:
+    //   - name: string (required, 1..100 chars) - Customer full name
+    //   - phone: string (required, 10..15 chars) - Customer phone number
+    //   - paymentStatus: string (required, 'Paid' | 'Pending') - Payment status
+    //   - totalKg: number (required, >= 0, <= 10000000) - Total rubber weight in kg
+    //   - totalAmount: number (required, >= 0, <= 1000000000) - Total transaction amount
+    //   - createdAt: number | timestamp (optional, immutable) - Creation timestamp
+    //   - updatedAt: number | timestamp (optional) - Last update timestamp
+    //
+    // Collection: sales
+    // Document ID: {saleId}
+    // Fields:
+    //   - customerName: string (required, 1..100 chars) - Customer name
+    //   - customerPhone: string (required, 10..15 chars) - Customer phone number
+    //   - rubberType: string (required, 'RSS 4' | 'RSS 5' | 'Latex') - Rubber grade
+    //   - quantityKg: number (required, > 0, <= 1000000) - Quantity in kg
+    //   - pricePerKg: number (required, > 0, <= 1000000) - Price per kg
+    //   - totalAmount: number (required, > 0, <= 1000000000) - Total sale amount
+    //   - paymentStatus: string (required, 'Paid' | 'Pending') - Payment status
+    //   - createdAt: number | timestamp (optional, immutable) - Creation timestamp
+    //   - updatedAt: number | timestamp (optional) - Last update timestamp
+    //
+    // Collection: orders
+    // Document ID: {orderId}
+    // Fields:
+    //   - customerName: string (required, 1..100 chars) - Customer name
+    //   - customerPhone: string (required, 10..15 chars) - Customer phone number
+    //   - rubberType: string (required, 'RSS 4' | 'RSS 5' | 'Latex') - Rubber grade
+    //   - quantityKg: number (required, > 0, <= 1000000) - Quantity in kg
+    //   - status: string (required, 'Pending' | 'Completed') - Order status
+    //   - createdAt: number | timestamp (optional, immutable) - Creation timestamp
+    //   - updatedAt: number | timestamp (optional) - Last update timestamp
+    //
+    // Collection: admins
+    // Document ID: {uid}
+    // Fields:
+    //   - Server-managed admin marker documents (read-only for owner)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the user owns the resource (by document ID)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Check if the authenticated user is an admin
+    function isAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.firebase.sign_in_provider == 'password' ||
+         exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate optional timestamp or epoch millisecond number
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] is timestamp ||
+        (data[field] is number && data[field] >= 0);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidPrice(data) {
+      return hasRequiredFields(['grade', 'pricePerKg', 'unit', 'updatedAt']) &&
+        hasOnlyAllowedFields(['grade', 'pricePerKg', 'unit', 'updatedAt']) &&
+        data.grade is string && data.grade.size() > 0 && data.grade.size() <= 50 &&
+        data.pricePerKg is number && data.pricePerKg > 0 && data.pricePerKg <= 1000000 &&
+        data.unit is string && data.unit.size() > 0 && data.unit.size() <= 20 &&
+        data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function isValidCustomer(data) {
+      return hasRequiredFields(['name', 'phone', 'paymentStatus', 'totalKg', 'totalAmount']) &&
+        hasOnlyAllowedFields(['name', 'phone', 'paymentStatus', 'totalKg', 'totalAmount', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 15 &&
+        data.paymentStatus in ['Paid', 'Pending'] &&
+        data.totalKg is number && data.totalKg >= 0 && data.totalKg <= 10000000 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000 &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidSale(data) {
+      return hasRequiredFields(['customerName', 'customerPhone', 'rubberType', 'quantityKg', 'pricePerKg', 'totalAmount', 'paymentStatus']) &&
+        hasOnlyAllowedFields(['customerName', 'customerPhone', 'rubberType', 'quantityKg', 'pricePerKg', 'totalAmount', 'paymentStatus', 'createdAt', 'updatedAt']) &&
+        data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 15 &&
+        data.rubberType in ['RSS 4', 'RSS 5', 'Latex'] &&
+        data.quantityKg is number && data.quantityKg > 0 && data.quantityKg <= 1000000 &&
+        data.pricePerKg is number && data.pricePerKg > 0 && data.pricePerKg <= 1000000 &&
+        data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
+        data.paymentStatus in ['Paid', 'Pending'] &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidOrder(data) {
+      return hasRequiredFields(['customerName', 'customerPhone', 'rubberType', 'quantityKg', 'status']) &&
+        hasOnlyAllowedFields(['customerName', 'customerPhone', 'rubberType', 'quantityKg', 'status', 'createdAt', 'updatedAt']) &&
+        data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 15 &&
+        data.rubberType in ['RSS 4', 'RSS 5', 'Latex'] &&
+        data.quantityKg is number && data.quantityKg > 0 && data.quantityKg <= 1000000 &&
+        data.status in ['Pending', 'Completed'] &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Publicly readable rubber prices; admin-only writes with strict validation
+    match /prices/{gradeId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidPrice(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Customer records: authenticated access with strict schema & bounds validation
+    match /customers/{customerId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidCustomer(request.resource.data);
+      allow update: if isAuthenticated() &&
+        isValidCustomer(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAuthenticated();
+    }
+
+    // Sales records: authenticated read/create; admin-only update/delete
+    match /sales/{saleId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidSale(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSale(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Order records: authenticated access with strict schema & bounds validation
+    match /orders/{orderId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidOrder(request.resource.data);
+      allow update: if isAuthenticated() &&
+        isValidOrder(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAuthenticated();
+    }
+
+    // Admin marker documents: owner-readable only, never writable from client
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
